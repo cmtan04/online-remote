@@ -1,0 +1,16 @@
+{
+  "name": "Online Remote Source",
+  "identifier": "com.onlineremote.sidestore.source",
+  "sourceURL": "https://github.com/OWNER/REPO/releases/latest/download/sidestore-source.json",
+  "apps": [
+    {
+      "name": "Online Remote",
+      "bundleIdentifier": "com.onlineremote.onlineRemote",
+      "developerName": "Online Remote",
+      "subtitle": "Điều khiển TV & Máy chiếu qua Wi-Fi/LAN",
+      "localizedDescription": "Ứng dụng Flutter điều khiển TV và máy chiếu đa hãng (LG webOS, Samsung Tizen, Android TV, Roku, PJLink) trong mạng nội bộ.",
+      "tintColor": "#38BDF8",
+      "versions": []
+    }
+  ]
+}

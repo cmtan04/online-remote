@@ -1,0 +1,141 @@
+name: Build and Release Online Remote
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: dart analyze
+      - name: Run Flutter tests if present
+        run: |
+          if compgen -G "test/**/*_test.dart" > /dev/null || compgen -G "test/*_test.dart" > /dev/null; then
+            flutter test -r expanded
+          else
+            echo "No test files present in commit; static analysis passed."
+          fi
+
+  build-android:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - name: Stage OnlineRemote.apk
+        run: |
+          mkdir -p release-assets
+          cp build/app/outputs/flutter-apk/app-release.apk release-assets/OnlineRemote.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets/OnlineRemote.apk
+
+  build-ios:
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: 'stable'
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Package unsigned OnlineRemote.ipa
+        run: |
+          mkdir -p Payload release-assets
+          cp -R build/ios/iphoneos/Runner.app Payload/Runner.app
+          zip -r -y release-assets/OnlineRemote.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: release-assets/OnlineRemote.ipa
+
+  release:
+    needs: [build-android, build-ios]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded-artifacts
+      - name: Prepare Release Tag & SideStore Source Feed
+        id: meta
+        env:
+          GH_REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUM: ${{ github.run_number }}
+          EV_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EV_NAME" = "workflow_dispatch" ]; then
+            TAG="v1.0.0-build.${RUN_NUM}"
+            VER="1.0.0.${RUN_NUM}"
+          else
+            TAG="${REF_NAME}"
+            VER="${REF_NAME#v}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          cp downloaded-artifacts/android-apk/OnlineRemote.apk dist/OnlineRemote.apk
+          cp downloaded-artifacts/ios-ipa/OnlineRemote.ipa dist/OnlineRemote.ipa
+          IPA_SIZE=$(wc -c < dist/OnlineRemote.ipa)
+          NOW_ISO=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          python3 - <<PY
+          import json
+          with open("sidestore-source.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          repo = "${GH_REPO}"
+          tag = "${TAG}"
+          data["sourceURL"] = f"https://github.com/{repo}/releases/latest/download/sidestore-source.json"
+          entry = {
+              "version": "${VER}",
+              "date": "${NOW_ISO}",
+              "size": int("${IPA_SIZE}"),
+              "downloadURL": f"https://github.com/{repo}/releases/download/{tag}/OnlineRemote.ipa",
+              "localizedDescription": f"Online Remote {tag} — Điều khiển TV/máy chiếu qua Wi-Fi/LAN."
+          }
+          versions = data["apps"][0].setdefault("versions", [])
+          data["apps"][0]["versions"] = [entry] + [v for v in versions if v.get("version") != "${VER}"]
+          with open("dist/sidestore-source.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          PY
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Online Remote ${{ steps.meta.outputs.tag }}
+          files: |
+            dist/OnlineRemote.ipa
+            dist/OnlineRemote.apk
+            dist/sidestore-source.json
