@@ -1,7 +1,7 @@
 {
   "name": "Online Remote Source",
   "identifier": "com.onlineremote.sidestore.source",
-  "sourceURL": "https://github.com/OWNER/REPO/releases/latest/download/sidestore-source.json",
+  "sourceURL": "https://github.com/cmtan04/online-remote/releases/latest/download/sidestore-source.json",
   "apps": [
     {
       "name": "Online Remote",

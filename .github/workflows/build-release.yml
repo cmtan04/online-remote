@@ -5,12 +5,14 @@ on:
     branches:
       - main
       - develop
+      - 'feat/**'
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
       - develop
+      - 'feat/**'
   workflow_dispatch:
 
 jobs:
